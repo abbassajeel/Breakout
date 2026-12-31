@@ -1,38 +1,45 @@
 # Breakout – Data-Oriented Design
 
-## 1. Game Entities
+## 1. Game Entities and Amounts
 
 | Entity | Amount | Changes during gameplay |
 |---|---|---|
-| Ball | 1 | Position and velocity change |
-| Paddle | 1 | Horizontal position changes |
-| Bricks | 60 initially | Active bricks decrease when destroyed |
-| Highscores | All recorded scores | New scores are added after game over |
+| Ball | Exactly 1 | Position and velocity change every frame |
+| Paddle | Exactly 1 | Horizontal position changes every frame |
+| Bricks | 60 initially (6 rows x 10 columns) | Active bricks decrease from 60 to 0 |
+| Score | Exactly 1 integer | Increases when a brick is destroyed |
+| Highscores | 0 or more | New scores are added after game over |
+
+The ball and paddle always exist during gameplay.
+The number of active bricks decreases as the player destroys them.
+The highscore collection can grow whenever a new game score is saved.
 
 ## 2. Data Description
 
 ### Ball
 
-The ball contains:
+The Ball struct contains:
 - Position (x, y)
 - Velocity (x, y)
 - Radius
 
-The ball is accessed every frame for movement, collision detection and rendering.
+The ball is accessed every frame for movement, collision detection
+and rendering.
 
 ### Paddle
 
-The paddle contains:
+The Paddle struct contains:
 - Rectangle position (x, y)
 - Width
 - Height
 
-The paddle is accessed every frame for mouse input, collision detection and rendering.
+The paddle is accessed every frame for mouse input, collision
+detection and rendering.
 
 ### Bricks
 
-Each brick contains:
-- Rectangle position
+Each Brick contains:
+- Rectangle position (x, y)
 - Width and height
 - Active state
 - Point value
@@ -40,45 +47,69 @@ Each brick contains:
 There are initially 60 bricks arranged in 6 rows and 10 columns.
 
 Bricks are stored in a contiguous std::vector<Brick>.
+The vector contains between 0 and 60 bricks during normal gameplay.
+Destroyed bricks remain in the vector but their active state becomes false.
 
-They are processed in loops for collision detection and rendering. Their active state changes when destroyed.
+The collision and rendering systems process bricks in loops.
+This means brick data is accessed in sequential bursts rather than
+accessing random individual bricks.
 
 ### Score
 
-The score is an integer that increases when a brick is destroyed.
+The score is stored as one integer.
 
-It is accessed when a brick is destroyed and when the current score is displayed.
+It increases when a brick is destroyed.
+It is accessed when a brick collision happens and when the score
+is displayed on screen.
 
 ### Highscores
 
-All scores are stored in a std::vector<int>.
+Highscores are stored in std::vector<int>.
 
+The collection can contain zero or more scores.
 Scores are loaded from highscore.txt at startup.
 
-New scores are added after the player loses the ball. Scores are sorted in descending order and saved to the file.
+When the player loses, the current score is added, all scores are
+sorted in descending order and saved to the file.
 
-Only the top five scores are displayed on screen.
+Only the five highest scores are displayed.
 
-## 3. Systems and Data Access
+## 3. Data Access Patterns
 
-| System | Data accessed | Frequency |
-|---|---|---|
-| Input | Paddle, game state | Every frame |
-| Ball movement | Ball | Every frame |
-| Paddle movement | Paddle | Every frame |
-| Collision detection | Ball, paddle, bricks | Every frame |
-| Brick destruction | Bricks, score | On collision |
-| Rendering | Ball, paddle, bricks, score | Every frame |
-| Highscore loading | Highscores | At startup |
-| Highscore saving | Highscores, score | At game over |
+| System | Data fields needed | Frequency | Access pattern |
+|---|---|---|---|
+| Input | Game state, mouse position | Every frame | Single paddle update |
+| Ball movement | Ball position, velocity | Every frame | Single entity |
+| Paddle movement | Paddle rectangle | Every frame | Single entity |
+| Collision detection | Ball position and radius, paddle rectangle, brick rectangles and active flags | Every frame | Ball checks paddle and loops over bricks |
+| Brick destruction | Brick active state, brick points, score | On collision | One brick at a time |
+| Rendering | Ball, paddle, active brick rectangles, score, level and highscores | Every frame | Sequential loops over bricks and scores |
+| Highscore loading | Score values | At startup | Sequential file reading |
+| Highscore saving | All scores and current score | At game over | Sequential write after sorting |
 
-## 4. Data-Oriented Design Decisions
+## 4. Constant and Variable Data
 
-- Related data is grouped using structs.
-- Bricks are stored in a contiguous std::vector.
-- Bricks are processed using loops.
-- Game systems are separated from data structures.
-- Data is accessed according to the needs of each system.
-- We avoid unnecessary object-oriented structures and per-entity update functions.
+- Ball count: always 1.
+- Paddle count: always 1.
+- Initial brick count: exactly 60.
+- Active brick count: between 0 and 60.
+- Highscore count: variable and can grow over time.
+- Score: one integer that changes during gameplay.
 
-The goal is to organize data based on how it is accessed and processed by the game systems.
+The brick collection uses std::vector because the number of
+active bricks changes during the game.
+
+## 5. Data-Oriented Design Decisions
+
+- Related data is grouped in simple structs.
+- Bricks are stored in a contiguous std::vector<Brick>.
+- Bricks are processed sequentially in loops.
+- Systems operate directly on the data they need.
+- The collision system only needs ball, paddle and brick collision data.
+- The rendering system reads the data needed to draw the game.
+- Highscores are processed in batches when loading and saving.
+- There is no separate update function for every individual brick.
+
+The goal is to organize data according to how frequently it is
+accessed and how systems process it, rather than organizing the
+game around individual objects.
